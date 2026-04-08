@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPF Generator Pro - Dual Mode</title>
+    <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/561/561127.png">
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(15px);
+            padding: 30px;
+            width: 100%;
+            max-width: 550px;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            color: white;
+        }
+        h2 { text-align: center; margin-bottom: 20px; font-weight: 600; }
+        
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(255,255,255,0.1);
+            color: white;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .mode-btn.active {
+            background: white;
+            color: #1e3c72;
+            font-weight: bold;
+        }
+
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        label { font-size: 13px; opacity: 0.9; display: block; margin-bottom: 5px; }
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 10px;
+            border: none;
+            font-size: 14px;
+            outline: none;
+            background: white;
+        }
+        textarea { height: 100px; resize: none; }
+
+        .btn-group { display: flex; gap: 10px; }
+        button.action {
+            flex: 1;
+            padding: 14px;
+            border-radius: 12px;
+            border: none;
+            font-size: 15px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: 0.3s;
+        }
+        .generate-btn { background: #00f5ff; color: #000; }
+        .copy-btn { background: white; color: #333; }
+        button:hover { transform: translateY(-2px); opacity: 0.9; }
+
+        .result {
+            margin-top: 20px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 15px;
+            border-radius: 10px;
+            white-space: pre-wrap;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            border-left: 4px solid #00f5ff;
+            word-break: break-all;
+        }
+        .error { color: #ff9e9e; font-size: 13px; margin-bottom: 10px; text-align: center; }
+        .footer { margin-top: 20px; text-align: center; font-size: 12px; opacity: 0.7; }
+        .footer span {
+            font-weight: bold;
+            background: linear-gradient(45deg, #00f5ff, #ffffff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>SPF Generator Pro</h2>
+
+    <div class="mode-selector">
+        <button class="mode-btn active" onclick="setMode('include', this)">Include Mode</button>
+        <button class="mode-btn" onclick="setMode('recordA', this)">Record A Mode</button>
+    </div>
+
+    <label>Central Domain</label>
+    <input type="text" id="centralDomain" placeholder="central-domain.com">
+
+    <div class="grid">
+        <div>
+            <label>Main Domain</label>
+            <input type="text" id="mainDomain" placeholder="main.com">
+        </div>
+        <div>
+            <label>Sub Domain</label>
+            <input type="text" id="subDomain" placeholder="sub.main.com">
+        </div>
+    </div>
+
+    <label id="ipLabel">IP Addresses (One per line)</label>
+    <textarea id="ips" placeholder="192.168.1.1&#10;192.168.1.2"></textarea>
+
+    <div class="error" id="error"></div>
+
+    <div class="btn-group">
+        <button class="action generate-btn" onclick="generate()">Generate Records</button>
+        <button class="action copy-btn" onclick="copyResult()">Copy Result</button>
+    </div>
+
+    <div class="result" id="result">Result will appear here...</div>
+
+    <div class="footer">
+        © 2026 <span>EL MOUDEN</span>. All rights reserved.
+    </div>
+</div>
+
+<script>
+    let currentMode = 'include';
+
+    function setMode(mode, btn) {
+        currentMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('result').textContent = "Mode switched to: " + (mode === 'include' ? "Include" : "Record A");
+    }
+
+    function generate() {
+        const central = document.getElementById("centralDomain").value.trim();
+        const main = document.getElementById("mainDomain").value.trim();
+        const sub = document.getElementById("subDomain").value.trim();
+        const ipsText = document.getElementById("ips").value.trim();
+        const errorDiv = document.getElementById("error");
+        const resultDiv = document.getElementById("result");
+
+        errorDiv.textContent = "";
+        
+        if (!central || !main || !sub || !ipsText) {
+            errorDiv.textContent = "Please fill all fields.";
+            return;
+        }
+
+        const ipsArray = ipsText.split(/[\n, ]+/).map(ip => ip.trim()).filter(ip => ip);
+        
+        let output = "";
+
+        if (currentMode === 'include') {
+            // Syntax: central,central,TXT,v=spf1 IP4:IP1 IP4:IP2... -all
+            let ipString = ipsArray.map(ip => "IP4:" + ip).join(" ");
+            const line1 = `${central},${central},TXT,v=spf1 ${ipString} -all`;
+            
+            // Syntax: main dom,sub dom,TXT,v=spf1 include:central -all
+            const line2 = `${main},${sub},TXT,v=spf1 include:${central} -all`;
+            
+            output = line1 + "\n" + line2;
+        } else {
+            // Syntax: Central,Central,TXT,Arecords:IP1;IP2;IP3...
+            let ipString = ipsArray.join(";");
+            const line1 = `${central},${central},TXT,Arecords:${ipString}`;
+            
+            // Syntax: maindom,subdom,TXT,"v=spf1 a:Central -all"
+            const line2 = `${main},${sub},TXT,"v=spf1 a:${central} -all"`;
+            
+            output = line1 + "\n" + line2;
+        }
+
+        resultDiv.textContent = output;
+    }
+
+    function copyResult() {
+        const text = document.getElementById("result").textContent;
+        if (text.includes("...")) return;
+        navigator.clipboard.writeText(text).then(() => {
+            alert("Copied!");
+        });
+    }
+</script>
+
+</body>
+</html>
